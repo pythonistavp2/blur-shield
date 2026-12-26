@@ -211,7 +211,11 @@ async function fetchLatestRelease() {
       signal: controller.signal
     });
     if (!res.ok) {
-      if (res.status === 404) throw new Error('репозиторий или релиз пока не найден (HTTP 404)');
+      if (res.status === 404) {
+        const noRelease = new Error('релизы ещё не публиковались');
+        noRelease.code = 'NO_RELEASE';
+        throw noRelease;
+      }
       if (res.status === 403) throw new Error('GitHub ограничил частоту запросов (HTTP 403)');
       throw new Error('HTTP ' + res.status);
     }
@@ -246,8 +250,14 @@ async function checkForUpdates(manual) {
       setUpdateResult('У вас последняя версия — ' + currentVersion + '.', 'ok');
     }
   } catch (err) {
-    const msg = err && err.message ? err.message : String(err);
-    setUpdateResult('Не удалось проверить обновления: ' + msg + '. Попробуйте позже.', 'err');
+    if (err && err.code === 'NO_RELEASE') {
+      latestVersion = '';
+      hideBanner();
+      setUpdateResult('Опубликованных релизов пока нет — у вас актуальная версия ' + currentVersion + '.', 'ok');
+    } else {
+      const msg = err && err.message ? err.message : String(err);
+      setUpdateResult('Не удалось проверить обновления: ' + msg + '. Попробуйте позже.', 'err');
+    }
   } finally {
     checking = false;
     els.checkNow.disabled = false;

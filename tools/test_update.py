@@ -146,12 +146,20 @@ def main():
         print("4) disabled auto-check / manual check OK")
         page.close()
 
-        # 4. Ошибка сети/404 — аккуратно показываем ошибку
-        page = make_page(browser, fetch_spec={"status": 404, "json": {}})
+        # 4. Ошибка сети/500 — аккуратно показываем ошибку
+        page = make_page(browser, fetch_spec={"status": 500, "json": {}})
         page.wait_for_function("() => document.getElementById('update-result').textContent.includes('Не удалось проверить обновления')", timeout=5000)
         assert "err" in page.get_attribute("#update-result", "class")
         assert page.is_hidden("#update-banner")
         print("5) fetch error OK:", page.inner_text("#update-result"))
+        page.close()
+
+        # 4b. Релизов ещё нет (404) — считаем, что установлена актуальная версия
+        page = make_page(browser, fetch_spec={"status": 404, "json": {}})
+        page.wait_for_function("() => document.getElementById('update-result').textContent.includes('Опубликованных релизов пока нет')", timeout=5000)
+        assert "ok" in page.get_attribute("#update-result", "class")
+        assert page.is_hidden("#update-banner")
+        print("5b) no releases yet OK:", page.inner_text("#update-result"))
         page.close()
 
         # 5. Сравнение версий (1.10.0 > 1.9.0 и т.п.)
