@@ -1,0 +1,129 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: write
+
+env:
+  # Канал публикации: listed (каталог AMO) или unlisted (подписанный XPI на GitHub Releases).
+  # Задаётся в Settings → Secrets and variables → Actions → Variables: AMO_CHANNEL=listed|unlisted
+  AMO_CHANNEL: ${{ vars.AMO_CHANNEL || 'listed' }}
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Check version matches tag
+        id: ver
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION=$(python -c "import json; print(json.load(open('manifest.json', encoding='utf-8'))['version'])")
+          echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          TAG="${GITHUB_REF_NAME#v}"
+          if [ "$TAG" != "$VERSION" ]; then
+            echo "::error::Tag $GITHUB_REF_NAME does not match manifest version $VERSION"
+            exit 1
+          fi
+          echo "Version $VERSION matches tag $GITHUB_REF_NAME"
+
+      - name: Lint extension
+        shell: bash
+        run: |
+          set -euo pipefail
+          npx --yes web-ext@latest lint --source-dir . \
+            --ignore-files ".github/**" "tools/**" "store/**" "dist/**" "build/**" "README.md" "PRIVACY.md" "LICENSE" ".gitignore" "CHANGELOG.md"
+
+      - name: Build ZIP
+        run: python tools/build_zip.py
+
+      - name: Stage clean extension (listed manifest)
+        run: python tools/stage_extension.py --out build/ext-listed
+
+      - name: Stage clean extension (self-hosted manifest with update_url)
+        run: python tools/stage_extension.py --out build/ext-unlisted --selfhosted
+
+      - name: Sign / submit to AMO
+        id: amo
+        shell: bash
+        env:
+          AMO_JWT_ISSUER: ${{ secrets.AMO_JWT_ISSUER }}
+          AMO_JWT_SECRET: ${{ secrets.AMO_JWT_SECRET }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -z "${AMO_JWT_ISSUER:-}" ] || [ -z "${AMO_JWT_SECRET:-}" ]; then
+            echo "::error::Add AMO_JWT_ISSUER and AMO_JWT_SECRET to repository Secrets (Settings → Secrets and variables → Actions)."
+            exit 1
+          fi
+          CHANNEL="${AMO_CHANNEL:-listed}"
+          echo "channel=$CHANNEL" >> "$GITHUB_OUTPUT"
+          if [ "$CHANNEL" = "listed" ]; then
+            echo "Submitting version ${VERSION} to AMO (listed)..."
+            npx --yes web-ext@latest sign \
+              --source-dir build/ext-listed \
+              --channel listed \
+              --api-key "$AMO_JWT_ISSUER" \
+              --api-secret "$AMO_JWT_SECRET" \
+              --approval-timeout 0 \
+              --timeout 300000 \
+              --artifacts-dir artifacts-listed
+          elif [ "$CHANNEL" = "unlisted" ]; then
+            echo "Signing version ${VERSION} for self-hosted GitHub updates (unlisted)..."
+            npx --yes web-ext@latest sign \
+              --source-dir build/ext-unlisted \
+              --channel unlisted \
+              --api-key "$AMO_JWT_ISSUER" \
+              --api-secret "$AMO_JWT_SECRET" \
+              --timeout 600000 \
+              --artifacts-dir artifacts
+            XPI=$(find artifacts -maxdepth 1 -name '*.xpi' | head -n 1)
+            if [ -z "$XPI" ]; then
+              echo "::error::Signed XPI not found in artifacts"
+              exit 1
+            fi
+            cp "$XPI" "dist/blur-shield-${VERSION}.xpi"
+            python tools/make_updates.py \
+              --version "$VERSION" \
+              --xpi-url "https://github.com/${GITHUB_REPOSITORY}/releases/download/${GITHUB_REF_NAME}/blur-shield-${VERSION}.xpi" \
+              --out dist/updates.json
+          else
+            echo "::error::Unknown AMO_CHANNEL=$CHANNEL (expected listed or unlisted)"
+            exit 1
+          fi
+
+      - name: Create GitHub Release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.ver.outputs.version }}
+          CHANNEL: ${{ steps.amo.outputs.channel }}
+        run: |
+          set -euo pipefail
+          if [ "$CHANNEL" = "listed" ]; then
+            gh release create "$GITHUB_REF_NAME" "dist/blur-shield-${VERSION}.zip" \
+              --title "Blur Shield ${VERSION}" --generate-notes
+          else
+            gh release create "$GITHUB_REF_NAME" \
+              "dist/blur-shield-${VERSION}.zip" \
+              "dist/blur-shield-${VERSION}.xpi" \
+              "dist/updates.json" \
+              --title "Blur Shield ${VERSION}" --generate-notes
+          fi

@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Blur Shield — настройки</title>
+  <link rel="stylesheet" href="options.css">
+</head>
+<body>
+  <main class="wrap">
+    <header class="hero">
+      <img src="../icons/icon-96.png" width="56" height="56" alt="">
+      <div>
+        <h1>Blur Shield</h1>
+        <p class="lead">Размывает чувствительные данные на странице перед скриншотом. Всё работает локально — данные никуда не отправляются.</p>
+      </div>
+    </header>
+
+    <section id="update-banner" class="update-banner" hidden>
+      <div class="update-banner-head">
+        <span class="update-dot" aria-hidden="true"></span>
+        <div>
+          <div class="update-title">Доступно обновление <span id="banner-version"></span></div>
+          <div class="update-sub">Установлена версия <span id="banner-current"></span>. Разрешить обновление?</div>
+        </div>
+      </div>
+      <div class="update-actions">
+        <button id="banner-allow" class="btn primary" type="button">Разрешить обновление</button>
+        <button id="banner-later" class="btn ghost" type="button">Позже</button>
+        <a id="banner-release" class="btn ghost" target="_blank" rel="noopener" hidden>Открыть релиз</a>
+      </div>
+      <div id="banner-status" class="update-status" aria-live="polite" hidden></div>
+    </section>
+
+    <section class="card">
+      <h2>Обновления</h2>
+
+      <div class="row">
+        <div>
+          <div class="row-title">Проверять обновления при открытии настроек</div>
+          <div class="row-hint">Расширение смотрит последний релиз на GitHub и спрашивает разрешение, если вышла новая версия. Запрос идёт только к api.github.com, ваши данные никуда не отправляются.</div>
+        </div>
+        <label class="switch" aria-label="Проверять обновления">
+          <input type="checkbox" id="opt-check-updates" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="update-row">
+        <span class="version-badge">Установлена версия <b id="current-version">—</b></span>
+        <button id="check-now" class="btn small" type="button">Проверить сейчас</button>
+      </div>
+      <div id="update-result" class="update-result" aria-live="polite"></div>
+    </section>
+
+    <section class="card">
+      <h2>Что размывать</h2>
+
+      <div class="row">
+        <div>
+          <div class="row-title">Email</div>
+          <div class="row-hint">name@example.com и ссылки mailto:</div>
+        </div>
+        <label class="switch" aria-label="Размывать email">
+          <input type="checkbox" id="opt-emails" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="row">
+        <div>
+          <div class="row-title">Телефоны</div>
+          <div class="row-hint">Номера от 10 до 15 цифр, включая ссылки tel:</div>
+        </div>
+        <label class="switch" aria-label="Размывать телефоны">
+          <input type="checkbox" id="opt-phones" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="row">
+        <div>
+          <div class="row-title">Банковские карты</div>
+          <div class="row-hint">13–19 цифр с проверкой алгоритмом Луна — случайные числа не трогает</div>
+        </div>
+        <label class="switch" aria-label="Размывать банковские карты">
+          <input type="checkbox" id="opt-cards" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+
+      <div class="row">
+        <div>
+          <div class="row-title">Имена и фамилии</div>
+          <div class="row-hint">Пары «Имя Фамилия», ФИО и инициалы (русские и английские). Одиночные имена лучше добавлять в свои слова.</div>
+        </div>
+        <label class="switch" aria-label="Размывать имена и фамилии">
+          <input type="checkbox" id="opt-names" checked>
+          <span class="slider"></span>
+        </label>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Свои слова и фразы</h2>
+      <textarea id="opt-words" rows="5" spellcheck="false" placeholder="Например:&#10;ООО Ромашка&#10;@my_nickname&#10;ул. Тверская, 1"></textarea>
+      <div class="hint-row">
+        <span>По одной фразе в строке. Регистр не важен, пробелы внутри фразы учитываются.</span>
+        <span id="words-count">0 / 200</span>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Сила размытия</h2>
+      <div class="range-row">
+        <input type="range" id="opt-blur" min="4" max="16" step="1" value="8">
+        <output id="blur-value" for="opt-blur">8 px</output>
+      </div>
+      <p class="hint">Крупный текст размывается пропорционально сильнее. Значение 7–9 подходит для большинства сайтов.</p>
+    </section>
+
+    <div class="actions">
+      <button id="reset" class="btn ghost" type="button">Сбросить настройки</button>
+      <span id="save-state" class="save-state" aria-live="polite"></span>
+    </div>
+
+    <section class="tips">
+      <h2>Как пользоваться</h2>
+      <ol>
+        <li>Открой страницу, которую хочешь снять.</li>
+        <li>Кликни по иконке <b>Blur Shield</b> на панели браузера — данные размоются, на иконке появится счётчик.</li>
+        <li>Сделай скриншот. Повторный клик по иконке (или <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>B</kbd>) вернёт страницу в исходный вид.</li>
+        <li>Настройки также открываются правым кликом по иконке → «Настройки Blur Shield…».</li>
+        <li>Если вышла новая версия, при открытии настроек появится предложение разрешить обновление. Без вашего разрешения расширение не применяет его само.</li>
+      </ol>
+      <p class="foot">Blur Shield v1.1.0 · сеть используется только для проверки обновлений на GitHub · настройки хранятся только в этом браузере</p>
+    </section>
+  </main>
+  <script src="options.js"></script>
+</body>
+</html>
